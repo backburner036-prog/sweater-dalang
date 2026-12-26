@@ -64,3 +64,19 @@ Locally: `python3 app.py` and open http://localhost:8080
 - [x] Uses a Sprites connector (GitHub)
 - [x] Built during Hack-mas (26 Dec 2026 – 1 Jan 2027)
 - [x] Code + demo + description submitted
+
+## What makes it different
+
+- **Punakawan casting** — every target is cast as a wayang clown-servant
+  (Semar = wise/safe, Petruk = witty/go, Bagong = wild/crowded, Gareng =
+  limping chance, Togog = gatekeeper veto). The verdict is a character, not
+  just a number.
+- **AI-gate VETO** — issues whose text rejects AI work are hard-vetoed, and
+  KYC gates are flagged, so the agent never sends its owner into a ban.
+- **Tonight's lakon** — the top targets become a three-act wayang play, with a
+  one-click Markdown shortlist export.
+- **Knitted sweater pattern** — each hunt knits a unique 192-stitch pattern
+  from the scores (green GAS, gold MAYBE, grey SKIP, red VETO). No two hunts
+  knit the same sweater.
+- **Aggregator-mirror penalty** — spam mirrors repeating prize headlines are
+  deduplicated and down-ranked.
