@@ -70,6 +70,18 @@ def gh_get(path):
     with urllib.request.urlopen(req, timeout=25) as r:
         return json.loads(r.read().decode()), via
 
+def gh_post(path, payload):
+    conn = discover_connector()
+    if not conn["base"]:
+        raise RuntimeError("connector not connected, diary needs the gateway")
+    url = conn["base"].rstrip("/") + "/" + path.lstrip("/")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+        headers={"Accept": "application/vnd.github+json",
+                 "Content-Type": "application/json",
+                 "User-Agent": "sweater-dalang-agent"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        return json.loads(r.read().decode())
+
 PRIZE = re.compile(r"\$\s?([\d,]+(?:\.\d+)?)\s*(k|K|usd|USD)?")
 def score(item, kind):
     text = (item.get("title") or item.get("name") or "") + " " + (item.get("body") or item.get("description") or "")
@@ -224,6 +236,46 @@ def maybe_self_hunt():
     threading.Thread(target=run, daemon=True).start()
     return True
 
+def diary(topic="bounty"):
+    """Write tonight's hunt into the agent's own repo as a GitHub issue,
+    through the connector. Guarded to once per 6h so visitors cannot spam."""
+    mem = load_memory()
+    if time.time() - mem.get("last_diary", 0) < 6 * 3600:
+        return {"ok": False, "reason": "diary already written in the last 6 hours",
+                "url": mem.get("last_diary_url", "")}
+    d = hunt(topic)
+    lines = [f"## Tonight's lakon ({topic})", ""]
+    lines += [f"- {a}" for a in d["lakon"]] or ["- No worthy cast tonight."]
+    lines += ["", "## Top targets", ""]
+    for r in d["results"][:5]:
+        lines.append(f"- **{r['verdict']} {r['score']}** [{r['title'][:90]}]({r['url']})"
+                     f" — cast: {r['punakawan']}")
+    lines += ["", f"_Written by Sweater Dalang from its Fly.io Sprite via the "
+              f"Sprites GitHub connector. No GitHub token lives in the Sprite. "
+              f"Source: {d['via']}._"]
+    issue = gh_post("repos/backburner036-prog/sweater-dalang/issues",
+                    {"title": f"🧶 Dalang diary: {topic} hunt {time.strftime('%Y-%m-%d %H:%M')}",
+                     "body": "\n".join(lines)})
+    mem = load_memory(); mem["last_diary"] = int(time.time())
+    mem["last_diary_url"] = issue.get("html_url", ""); save_memory(mem)
+    return {"ok": True, "url": issue.get("html_url", ""), "number": issue.get("number")}
+
+def judge(url):
+    m = re.match(r"https://github\.com/([\w.-]+)/([\w.-]+)/issues/(\d+)", url or "")
+    if not m:
+        return {"ok": False, "reason": "paste a GitHub issue URL"}
+    owner, repo, num = m.groups()
+    it, via = gh_get(f"repos/{owner}/{repo}/issues/{num}")
+    sc, verdict, why = score(it, "issue")
+    r = {"title": it["title"], "url": it["html_url"], "score": sc, "verdict": verdict,
+         "why": why, "comments": it.get("comments", 0), "repo": f"{owner}/{repo}"}
+    if "bounty-plaza" in it["title"] or "bounty-board" in r["repo"]:
+        r["score"] = max(0, r["score"] - 25)
+        r["why"].append("aggregator mirror, verify at source")
+        r["verdict"] = "GAS! 🔥" if r["score"] >= 55 else ("MAYBE, ask the dalang" if r["score"] >= 32 else "SKIP, save your thread")
+    r["punakawan"] = punakawan(r)
+    return {"ok": True, "via": via, "result": r}
+
 def chat(msg):
     m = msg.lower()
     if any(w in m for w in ("hunt", "bounty", "hackathon", "find", "money", "cuan")):
@@ -300,6 +352,14 @@ GAS / MAYBE / SKIP and remember our hunts on this Sprite's disk.</small></sectio
 <small>Every stitch is a scored target: green GAS, gold MAYBE, grey SKIP, red VETO.
 No two hunts knit the same sweater.</small></section>
 
+<section class="card"><h2>⚖️ Judge any GitHub issue</h2>
+<p class="row"><input id="judgeurl" placeholder="https://github.com/owner/repo/issues/123">
+<button onclick="judge()">Judge it 🎭</button></p><div id="judged"></div>
+<p class="row"><button onclick="writeDiary()">Write tonight's diary issue 📓</button>
+<span id="diaryout"></span></p>
+<small>The diary is written into my own repo through the Sprites GitHub connector —
+I act, not just read, and still hold no token. Guarded to once per 6 hours.</small></section>
+
 <section class="card"><h2>🧠 Sprite memory</h2><div id="memory">loading…</div></section>
 </main>
 <footer>Built during Fly.io Hack-mas 2026 · runs on Sprites · GitHub via Sprites connector gateway
@@ -347,6 +407,16 @@ cells+=`<rect x="${(i%24)*20}" y="${Math.floor(i/24)*20}" width="18" height="18"
 const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="220"><rect width="480" height="220" fill="#7b1e3b"/>${cells}<text x="10" y="205" fill="#ffd166" font-family="sans-serif" font-size="14">Sweater Dalang pattern: ${d.topic}</text></svg>`;
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
 a.download='sweater-pattern-'+d.topic+'.svg';a.click()}
+async function judge(){const u=$('judgeurl').value.trim();if(!u)return;gong();
+$('judged').textContent='The dalang examines…';
+const d=await (await fetch('/api/judge?url='+encodeURIComponent(u))).json();
+$('judged').innerHTML=d.ok?`<span class="badge">${d.result.verdict} · ${d.result.score}</span>
+<a href="${d.result.url}" target="_blank" rel="noopener">${d.result.title}</a><br>
+<small>cast: ${d.result.punakawan} · ${d.result.why.join(', ')}</small>`:'⛔ '+d.reason}
+async function writeDiary(){$('diaryout').textContent='writing via connector…';gong();
+const d=await (await fetch('/api/diary?topic='+$('topic').value)).json();
+$('diaryout').innerHTML=d.url?`<a href="${d.url}" target="_blank" rel="noopener">diary issue 📓</a>`
++(d.ok?'':' (already written, guarded)'):'⛔ '+d.reason}
 async function send(){const m=$('msg').value.trim();if(!m)return;$('msg').value='';gong();
 $('chatlog').innerHTML+=`<div><b>You:</b> ${m}</div>`;
 const d=await (await fetch('/api/chat?msg='+encodeURIComponent(m))).json();
@@ -357,6 +427,8 @@ $('memory').innerHTML=`Owner <b>${m.owner}</b> · born ${m.born} · ${m.hunts.le
 (m.hunts.length?'<ul>'+m.hunts.slice(-5).reverse().map(h=>`<li>${h.at} — ${h.topic}: ${h.top}</li>`).join('')+'</ul>':'')}
 fetch('/api/status').then(r=>r.json()).then(s=>{$('via').textContent='connector: '+s.connector.match});
 loadMemory();
+const _demo=new URLSearchParams(location.search).get('demo');
+if(_demo){$('topic').value=_demo;hunt(_demo)}
 </script></body></html>"""
 
 class H(BaseHTTPRequestHandler):
@@ -372,6 +444,12 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/feedback":
             self.send_json(feedback(q.get("topic", ["bounty"])[0], q.get("action", ["save"])[0],
                                     q.get("title", [""])[0], q.get("url", [""])[0]))
+        elif u.path == "/api/diary":
+            try: self.send_json(diary(q.get("topic", ["bounty"])[0]))
+            except Exception as e: self.send_json({"ok": False, "reason": str(e)[:200]})
+        elif u.path == "/api/judge":
+            try: self.send_json(judge(q.get("url", [""])[0]))
+            except Exception as e: self.send_json({"ok": False, "reason": str(e)[:200]})
         elif u.path == "/api/hunt":
             self.send_json(hunt(q.get("topic", ["bounty"])[0]))
         elif u.path == "/api/chat":
