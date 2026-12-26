@@ -90,8 +90,26 @@ def score(item, kind):
     updated = item.get("updated_at", "")
     if updated >= time.strftime("%Y-%m", time.gmtime(time.time() - 60*86400)):
         s += 8; why.append("recently active")
+    low = text.lower()
+    for gate in ("no ai", "ai-generated not", "ai generated not", "humans only",
+                 "no llm", "ai submissions will be", "ai-generated submissions"):
+        if gate in low:
+            why.append("AI-GATE: AI work rejected here")
+            return round(min(s, 20)), "VETO ⛔ dalang forbids", why
+    if "kyc" in low: why.append("KYC gate, owner decides")
+    for coin in ("usdc", "usdt", "eth", "sol"):
+        if re.search(r"\b" + coin + r"\b", low): why.append("pays in " + coin.upper()); break
     verdict = "GAS! 🔥" if s >= 55 else ("MAYBE, ask the dalang" if s >= 32 else "SKIP, save your thread")
     return round(s), verdict, why
+
+def punakawan(r):
+    """Assign a Punakawan clown-servant to each target: the dalang's cast."""
+    if r["verdict"].startswith("VETO"): return "Togog 👺 the gatekeeper says no"
+    if r["score"] >= 70 and r.get("comments", 9) <= 3: return "Semar 🧙 wise and safe"
+    if r["score"] >= 55 and r.get("comments", 0) > 8: return "Bagong 🤪 wild, crowded stage"
+    if r["score"] >= 55: return "Petruk 🎩 witty, go perform"
+    if r["score"] >= 32: return "Gareng 🦶 limping chance, check first"
+    return "Bilung 🐍 slippery, leave it"
 
 def hunt(topic="bounty"):
     topic = re.sub(r"[^a-zA-Z0-9 _-]", "", topic)[:60] or "bounty"
@@ -132,12 +150,18 @@ def hunt(topic="bounty"):
             r["verdict"] = "GAS! 🔥" if r["score"] >= 55 else ("MAYBE, ask the dalang" if r["score"] >= 32 else "SKIP, save your thread")
         deduped.append(r)
     results = sorted(deduped, key=lambda r: -r["score"])
+    for r in results: r["punakawan"] = punakawan(r)
+    top = [r for r in results if not r["verdict"].startswith(("VETO", "SKIP"))][:3]
+    acts = ["Act I — Semar opens the night", "Act II — Petruk stirs the pot",
+            "Act III — Bagong grabs the prize"]
+    lakon = [f"{acts[i]}: {r['title'][:80]} ({r['score']}, {r['punakawan']})"
+             for i, r in enumerate(top)]
     mem = load_memory()
     mem["hunts"].append({"at": time.strftime("%Y-%m-%d %H:%M"), "topic": topic,
                          "top": results[0]["title"] if results else "-", "via": via})
     mem["hunts"] = mem["hunts"][-30:]
     save_memory(mem)
-    return {"topic": topic, "via": via, "results": results,
+    return {"topic": topic, "via": via, "results": results, "lakon": lakon,
             "connector": {k: _connector[k] for k in ("match", "detail")}}
 
 def chat(msg):
@@ -206,6 +230,14 @@ GAS / MAYBE / SKIP and remember our hunts on this Sprite's disk.</small></sectio
 <button onclick="hunt()">HUNT NOW 🔥</button> <span id="via" class="badge">connector: checking…</span></p>
 <ol id="results"><li>No hunt yet. The sweater is warming up…</li></ol></section>
 
+<section class="card"><h2>🎭 Tonight's lakon (the dalang's shortlist story)</h2>
+<div id="lakon">Run a hunt and the dalang casts tonight's play from the top targets.</div>
+<p class="row"><button onclick="copyShortlist()">Copy shortlist 📋</button></p>
+<h3>🧶 Sweater pattern knitted from this hunt</h3>
+<div id="knit" style="display:grid;grid-template-columns:repeat(24,1fr);gap:2px"></div>
+<small>Every stitch is a scored target: green GAS, gold MAYBE, grey SKIP, red VETO.
+No two hunts knit the same sweater.</small></section>
+
 <section class="card"><h2>🧠 Sprite memory</h2><div id="memory">loading…</div></section>
 </main>
 <footer>Built during Fly.io Hack-mas 2026 · runs on Sprites · GitHub via Sprites connector gateway
@@ -226,8 +258,17 @@ $('results').innerHTML=d.results.map(r=>{
 const cls=r.verdict.startsWith('GAS')?'gas':r.verdict.startsWith('MAYBE')?'maybe':'skip';
 return `<li><span class="badge ${cls}">${r.verdict} · ${r.score}</span>
 <a href="${r.url}" target="_blank" rel="noopener">${r.title}</a><br>
-<small>${r.kind} · ${r.repo} · updated ${r.updated} · ${r.why.join(', ')||'no strong signals'}</small></li>`}).join('');
+<small>${r.kind} · ${r.repo} · updated ${r.updated} · cast: ${r.punakawan||''} · ${r.why.join(', ')||'no strong signals'}</small></li>`}).join('');
+window._last=d;
+$('lakon').innerHTML=(d.lakon&&d.lakon.length)?'<ol>'+d.lakon.map(a=>'<li>'+a+'</li>').join('')+'</ol>':'No worthy cast tonight.';
+const cols=r=>r.verdict.startsWith('GAS')?'#06d6a0':r.verdict.startsWith('MAYBE')?'#ffd166':r.verdict.startsWith('VETO')?'#ef476f':'#bbb';
+$('knit').innerHTML=Array.from({length:192},(_,i)=>{const r=d.results[i%d.results.length];
+return `<div title="${r.title}" style="height:14px;border-radius:3px;background:${cols(r)};opacity:${.35+Math.min(.65,r.score/120)}"></div>`}).join('');
 loadMemory()}
+function copyShortlist(){const d=window._last;if(!d)return;
+const md='# Sweater Dalang shortlist: '+d.topic+'\n'+d.results.slice(0,5).map(r=>
+`- [${r.verdict} ${r.score}] [${r.title}](${r.url}) — ${r.punakawan}`).join('\n');
+navigator.clipboard.writeText(md);$('lakon').innerHTML+='<p><b>Copied!</b> Paste it anywhere.</p>'}
 async function send(){const m=$('msg').value.trim();if(!m)return;$('msg').value='';gong();
 $('chatlog').innerHTML+=`<div><b>You:</b> ${m}</div>`;
 const d=await (await fetch('/api/chat?msg='+encodeURIComponent(m))).json();
