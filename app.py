@@ -5,7 +5,7 @@ Runs on a Fly.io Sprite. Uses the Sprites GitHub connector (gateway) so no
 GitHub token ever lives inside the Sprite. Falls back to the public GitHub
 API only for local development, and says so loudly in the UI.
 """
-import json, os, re, subprocess, time, urllib.parse, urllib.request
+import json, os, re, subprocess, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,7 +18,7 @@ def load_memory():
     if MEMORY.exists():
         try: return json.loads(MEMORY.read_text())
         except Exception: pass
-    return {"hunts": [], "saved": [], "owner": "AKAS", "born": time.strftime("%Y-%m-%d")}
+    return {"hunts": [], "saved": [], "prefs": {}, "self_hunts": [], "owner": "AKAS", "born": time.strftime("%Y-%m-%d")}
 
 def save_memory(m):
     MEMORY.write_text(json.dumps(m, indent=2))
@@ -138,6 +138,32 @@ def hunt(topic="bounty"):
     except Exception as e:
         results.append({"kind": "error", "title": f"repo hunt failed: {e}", "url": "#",
                         "repo": "-", "updated": "-", "score": 0, "verdict": "SKIP", "why": []})
+    try:  # second source: Hacker News (public Algolia API, no key)
+        hq = urllib.parse.quote(f"hackathon bounty {topic}" if topic != "bounty" else "hackathon bounty prize")
+        req = urllib.request.Request(
+            f"https://hn.algolia.com/api/v1/search?query={hq}&tags=story&hitsPerPage=5",
+            headers={"User-Agent": "sweater-dalang-agent"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            hd = json.loads(r.read().decode())
+        for it in hd.get("hits", []):
+            fake = {"title": it.get("title") or "", "body": it.get("story_text") or "",
+                    "comments": it.get("num_comments") or 0, "labels": [],
+                    "updated_at": (it.get("created_at") or "")[:10]}
+            sc, verdict, why = score(fake, "issue")
+            results.append({"kind": "hacker-news", "title": fake["title"],
+                            "url": it.get("url") or f"https://news.ycombinator.com/item?id={it.get('objectID')}",
+                            "repo": "news.ycombinator.com", "updated": fake["updated_at"],
+                            "comments": fake["comments"], "score": sc, "verdict": verdict,
+                            "why": why + ["via Hacker News"]})
+    except Exception:
+        pass  # HN is a bonus source; GitHub hunt still stands
+    taste = load_memory().get("prefs", {}).get(topic, 0)
+    if taste:
+        for r in results:
+            if not r["verdict"].startswith("VETO"):
+                r["score"] = max(0, min(100, r["score"] + taste))
+                r["why"].append(f"owner taste {taste:+d}")
+                r["verdict"] = "GAS! 🔥" if r["score"] >= 55 else ("MAYBE, ask the dalang" if r["score"] >= 32 else "SKIP, save your thread")
     # Aggregator/spam mirrors repeat the same prize headline dozens of times.
     seen, deduped = set(), []
     for r in sorted(results, key=lambda r: -r["score"]):
@@ -163,6 +189,40 @@ def hunt(topic="bounty"):
     save_memory(mem)
     return {"topic": topic, "via": via, "results": results, "lakon": lakon,
             "connector": {k: _connector[k] for k in ("match", "detail")}}
+
+def feedback(topic, action, title, url):
+    mem = load_memory(); mem.setdefault("prefs", {}); mem.setdefault("saved", [])
+    delta = 4 if action == "save" else -4
+    mem["prefs"][topic] = max(-12, min(12, mem["prefs"].get(topic, 0) + delta))
+    if action == "save":
+        mem["saved"].append({"at": time.strftime("%Y-%m-%d %H:%M"), "topic": topic,
+                             "title": title[:120], "url": url})
+        mem["saved"] = mem["saved"][-30:]
+    save_memory(mem)
+    return {"ok": True, "prefs": mem["prefs"], "saved": len(mem["saved"])}
+
+SELF_TOPICS = ["ai", "security", "agent", "web3", "game", "python"]
+def maybe_self_hunt():
+    """Personal-agent proof: hunt on its own when the Sprite wakes.
+    Sprites sleep when idle, so the schedule is wake-based: if the last
+    self-hunt is over 6h old, run one now in the background."""
+    mem = load_memory(); mem.setdefault("self_hunts", [])
+    last = mem["self_hunts"][-1]["epoch"] if mem["self_hunts"] else 0
+    if time.time() - last < 6 * 3600:
+        return False
+    topic = SELF_TOPICS[len(mem["self_hunts"]) % len(SELF_TOPICS)]
+    def run():
+        try:
+            d = hunt(topic)
+            m = load_memory(); m.setdefault("self_hunts", [])
+            m["self_hunts"].append({"epoch": int(time.time()),
+                                    "at": time.strftime("%Y-%m-%d %H:%M"), "topic": topic,
+                                    "top": d["results"][0]["title"] if d["results"] else "-"})
+            m["self_hunts"] = m["self_hunts"][-30:]; save_memory(m)
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+    return True
 
 def chat(msg):
     m = msg.lower()
@@ -232,7 +292,9 @@ GAS / MAYBE / SKIP and remember our hunts on this Sprite's disk.</small></sectio
 
 <section class="card"><h2>🎭 Tonight's lakon (the dalang's shortlist story)</h2>
 <div id="lakon">Run a hunt and the dalang casts tonight's play from the top targets.</div>
-<p class="row"><button onclick="copyShortlist()">Copy shortlist 📋</button></p>
+<p class="row"><button onclick="copyShortlist()">Copy shortlist 📋</button>
+<button onclick="speakLakon()">Dalang speaks 🔊</button>
+<button onclick="downloadPattern()">Download sweater pattern 🧶</button></p>
 <h3>🧶 Sweater pattern knitted from this hunt</h3>
 <div id="knit" style="display:grid;grid-template-columns:repeat(24,1fr);gap:2px"></div>
 <small>Every stitch is a scored target: green GAS, gold MAYBE, grey SKIP, red VETO.
@@ -258,6 +320,8 @@ $('results').innerHTML=d.results.map(r=>{
 const cls=r.verdict.startsWith('GAS')?'gas':r.verdict.startsWith('MAYBE')?'maybe':'skip';
 return `<li><span class="badge ${cls}">${r.verdict} · ${r.score}</span>
 <a href="${r.url}" target="_blank" rel="noopener">${r.title}</a><br>
+<button onclick="fb('${d.topic}','save',this)" data-t="${r.title.replace(/"/g,'')}" data-u="${r.url}">Save ⭐</button>
+<button onclick="fb('${d.topic}','skip',this)" data-t="${r.title.replace(/"/g,'')}" data-u="${r.url}">Skip 🚫</button><br>
 <small>${r.kind} · ${r.repo} · updated ${r.updated} · cast: ${r.punakawan||''} · ${r.why.join(', ')||'no strong signals'}</small></li>`}).join('');
 window._last=d;
 $('lakon').innerHTML=(d.lakon&&d.lakon.length)?'<ol>'+d.lakon.map(a=>'<li>'+a+'</li>').join('')+'</ol>':'No worthy cast tonight.';
@@ -269,6 +333,20 @@ function copyShortlist(){const d=window._last;if(!d)return;
 const md='# Sweater Dalang shortlist: '+d.topic+'\n'+d.results.slice(0,5).map(r=>
 `- [${r.verdict} ${r.score}] [${r.title}](${r.url}) — ${r.punakawan}`).join('\n');
 navigator.clipboard.writeText(md);$('lakon').innerHTML+='<p><b>Copied!</b> Paste it anywhere.</p>'}
+async function fb(topic,action,btn){const d=await (await fetch('/api/feedback?topic='+topic+'&action='+action+
+'&title='+encodeURIComponent(btn.dataset.t)+'&url='+encodeURIComponent(btn.dataset.u))).json();
+btn.textContent=action==='save'?'Saved ⭐ taste '+JSON.stringify(d.prefs):'Skipped 🚫 taste '+JSON.stringify(d.prefs)}
+function speakLakon(){const d=window._last;if(!d||!window.speechSynthesis)return;
+speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(
+'Tonight\'s lakon. '+(d.lakon||[]).join('. ')+'. Gas or skip, the dalang decides.');
+u.rate=.92;u.pitch=.8;speechSynthesis.speak(u)}
+function downloadPattern(){const d=window._last;if(!d)return;
+const cols=r=>r.verdict.startsWith('GAS')?'#06d6a0':r.verdict.startsWith('MAYBE')?'#ffd166':r.verdict.startsWith('VETO')?'#ef476f':'#bbbbbb';
+let cells='';for(let i=0;i<192;i++){const r=d.results[i%d.results.length];
+cells+=`<rect x="${(i%24)*20}" y="${Math.floor(i/24)*20}" width="18" height="18" rx="3" fill="${cols(r)}"/>`}
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="220"><rect width="480" height="220" fill="#7b1e3b"/>${cells}<text x="10" y="205" fill="#ffd166" font-family="sans-serif" font-size="14">Sweater Dalang pattern: ${d.topic}</text></svg>`;
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+a.download='sweater-pattern-'+d.topic+'.svg';a.click()}
 async function send(){const m=$('msg').value.trim();if(!m)return;$('msg').value='';gong();
 $('chatlog').innerHTML+=`<div><b>You:</b> ${m}</div>`;
 const d=await (await fetch('/api/chat?msg='+encodeURIComponent(m))).json();
@@ -290,7 +368,11 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
-        if u.path == "/api/hunt":
+        maybe_self_hunt()
+        if u.path == "/api/feedback":
+            self.send_json(feedback(q.get("topic", ["bounty"])[0], q.get("action", ["save"])[0],
+                                    q.get("title", [""])[0], q.get("url", [""])[0]))
+        elif u.path == "/api/hunt":
             self.send_json(hunt(q.get("topic", ["bounty"])[0]))
         elif u.path == "/api/chat":
             self.send_json(chat(q.get("msg", [""])[0]))
@@ -300,7 +382,9 @@ class H(BaseHTTPRequestHandler):
             c = discover_connector()
             self.send_json({"ok": True, "agent": "sweater-dalang",
                             "connector": {k: c[k] for k in ("match", "detail")},
-                            "on_sprite": os.path.exists("/.fly") or bool(os.environ.get("SPRITE_NAME"))})
+                            "on_sprite": os.path.exists("/.fly") or bool(os.environ.get("SPRITE_NAME")),
+                            "self_hunts": load_memory().get("self_hunts", [])[-3:],
+                            "prefs": load_memory().get("prefs", {})})
         elif u.path == "/healthz":
             self.send_json({"ok": True})
         else:
