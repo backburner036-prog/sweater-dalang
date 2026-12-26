@@ -95,3 +95,9 @@ Locally: `python3 app.py` and open http://localhost:8080
   https://github.com/backburner036-prog/sweater-dalang/issues/1
 - **Judge any issue** — paste a GitHub issue URL and the dalang scores and
   casts it on the spot.
+
+
+## Hack-mas links
+
+- X post (cartoon demo): https://x.com/cekingzZ/status/2136766474870018202
+- Community Show & Tell: https://community.fly.io/t/sweater-dalang-a-dalang-bounty-hunter-on-a-sprite-hack-mas/29431
