@@ -120,7 +120,18 @@ def hunt(topic="bounty"):
     except Exception as e:
         results.append({"kind": "error", "title": f"repo hunt failed: {e}", "url": "#",
                         "repo": "-", "updated": "-", "score": 0, "verdict": "SKIP", "why": []})
-    results.sort(key=lambda r: -r["score"])
+    # Aggregator/spam mirrors repeat the same prize headline dozens of times.
+    seen, deduped = set(), []
+    for r in sorted(results, key=lambda r: -r["score"]):
+        key = re.sub(r"#\d+|\d+", "", r["title"].lower())[:70]
+        if key in seen: continue
+        seen.add(key)
+        if "bounty-plaza" in r["repo"] or "bounty-board" in r["url"]:
+            r["score"] = max(0, r["score"] - 25)
+            r["why"].append("aggregator mirror, verify at source")
+            r["verdict"] = "GAS! 🔥" if r["score"] >= 55 else ("MAYBE, ask the dalang" if r["score"] >= 32 else "SKIP, save your thread")
+        deduped.append(r)
+    results = sorted(deduped, key=lambda r: -r["score"])
     mem = load_memory()
     mem["hunts"].append({"at": time.strftime("%Y-%m-%d %H:%M"), "topic": topic,
                          "top": results[0]["title"] if results else "-", "via": via})
