@@ -80,3 +80,12 @@ Locally: `python3 app.py` and open http://localhost:8080
   knit the same sweater.
 - **Aggregator-mirror penalty** — spam mirrors repeating prize headlines are
   deduplicated and down-ranked.
+- **Self-hunt on wake** — if the last autonomous hunt is over 6 hours old, the
+  agent hunts a rotating topic by itself when the Sprite wakes and logs it to
+  memory. It works while its owner sleeps.
+- **Owner-taste learning** — Save/Skip buttons teach the agent; future scores
+  for that topic shift by the learned taste (shown in the reasons).
+- **Second source: Hacker News** — public Algolia API, no key, merged into the
+  same scoring and casting.
+- **Dalang speaks** — browser TTS reads tonight's lakon aloud; the knitted
+  pattern downloads as an SVG share card.
