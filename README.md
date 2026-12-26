@@ -89,3 +89,9 @@ Locally: `python3 app.py` and open http://localhost:8080
   same scoring and casting.
 - **Dalang speaks** — browser TTS reads tonight's lakon aloud; the knitted
   pattern downloads as an SVG share card.
+- **Diary issue (connector write)** — the agent writes tonight's hunt into its
+  own repo as a GitHub issue through the connector (guarded to once per 6h).
+  It acts, not just reads, and still holds no token. First diary:
+  https://github.com/backburner036-prog/sweater-dalang/issues/1
+- **Judge any issue** — paste a GitHub issue URL and the dalang scores and
+  casts it on the spot.
