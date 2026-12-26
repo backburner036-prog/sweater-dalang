@@ -19,7 +19,7 @@ plays gamelan, and hunts bounties and hackathons for its owner, AKAS.
 - **Remembers** past hunts in `data/memory.json` on the Sprite's persistent
   disk, across sleeps and restarts.
 - **Ugliest-sweater maximalism**: knitted stripes, batik reds, marquee,
-  swaying wayang, Comic Sans, and WebAudio gamelan gongs on every hunt.
+  swaying wayang, and WebAudio gamelan gongs on every hunt.
 
 ## Architecture
 
