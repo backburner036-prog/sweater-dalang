@@ -163,7 +163,7 @@ HTML = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sweater Dalang — Bounty Hunter Agent</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:"Comic Sans MS","Chalkboard SE",cursive,sans-serif;
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
 background:repeating-linear-gradient(45deg,#7b1e3b 0 28px,#a4133c 28px 56px,#5c0e2e 56px 84px);color:#fff8e1}
 .knit{height:34px;background:repeating-linear-gradient(90deg,#ffd166 0 18px,#06d6a0 18px 36px,#ef476f 36px 54px,#118ab2 54px 72px);
 border-top:6px dashed #fff;border-bottom:6px dashed #fff}
