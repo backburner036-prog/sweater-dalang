@@ -399,7 +399,7 @@ btn.textContent=action==='save'?'Saved ⭐ taste '+JSON.stringify(d.prefs):'Skip
 function speakLakon(){const d=window._last;if(!d||!window.speechSynthesis)return;
 speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(
 'Tonight\'s lakon. '+(d.lakon||[]).join('. ')+'. Gas or skip, the dalang decides.');
-u.rate=.92;u.pitch=.8;speechSynthesis.speak(u)}
+u.rate=1.08;u.pitch=1.35;u.lang='en-US';speechSynthesis.speak(u)}
 function downloadPattern(){const d=window._last;if(!d)return;
 const cols=r=>r.verdict.startsWith('GAS')?'#06d6a0':r.verdict.startsWith('MAYBE')?'#ffd166':r.verdict.startsWith('VETO')?'#ef476f':'#bbbbbb';
 let cells='';for(let i=0;i<192;i++){const r=d.results[i%d.results.length];
