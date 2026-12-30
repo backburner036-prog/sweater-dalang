@@ -12,3 +12,5 @@ jobs:
           python-version: '3.12'
       - name: Smoke check
         run: python3 -m py_compile app.py
+      - name: Repository smoke check
+        run: python3 tests/smoke.py
