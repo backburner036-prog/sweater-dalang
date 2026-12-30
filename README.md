@@ -1,5 +1,8 @@
 # Sweater Dalang — Bounty Hunter Agent 🧶🎭
 
+**Docs:** [FAQ](FAQ.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG](CHANGELOG.md)
+
+
 A gloriously tacky personal agent built during **Fly.io Hack-mas 2026**.
 It lives on a Fly.io **Sprite**, wears a batik × ugly-sweater interface,
 plays gamelan, and hunts bounties and hackathons for its owner, AKAS.
