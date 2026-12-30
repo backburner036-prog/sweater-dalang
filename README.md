@@ -104,3 +104,5 @@ Locally: `python3 app.py` and open http://localhost:8080
 
 - X post (cartoon demo): https://x.com/cekingzZ/status/2136766474870018202
 - Community Show & Tell: https://community.fly.io/t/sweater-dalang-a-dalang-bounty-hunter-on-a-sprite-hack-mas/29431
+
+Docs: [Architecture](docs/ARCHITECTURE.md) · [FAQ](FAQ.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG](CHANGELOG.md)
